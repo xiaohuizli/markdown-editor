@@ -8,6 +8,7 @@ const extensions = ['md', 'markdown', 'mdx', 'mdown', 'mkd', 'txt', 'text', 'rmd
 const filters = [{ name: 'Markdown / 文本', extensions }];
 const smoke = process.argv.includes('--smoke-test');
 let window, backend, origin, rendererReady = false, stopping = false;
+let documentDirty = false, saving = false, closing = false;
 let pendingFile = process.argv.slice(app.isPackaged ? 1 : 2).find(supportedFile);
 let workspaceFile;
 function supportedFile(value) { return path.isAbsolute(value) && extensions.includes(path.extname(value).slice(1).toLowerCase()); }
@@ -34,6 +35,7 @@ function menus() {
     { label: '文件', submenu: [
       { label: '打开文件…', accelerator: 'CmdOrCtrl+O', click: async () => { const value = await chooseFile(); if (value) openFile(value); } },
       { label: '打开文件夹…', accelerator: 'CmdOrCtrl+Alt+O', click: async () => { const value = await chooseFolder(); if (value) send('paper-open-workspace', value); } },
+      { label: '保存', accelerator: 'CmdOrCtrl+S', click: () => command('save') },
       { label: '快速打开…', accelerator: 'CmdOrCtrl+Shift+O', click: () => command('quick') },
       { label: '导出搜索记录…', accelerator: 'CmdOrCtrl+Shift+E', click: () => window.webContents.executeJavaScript("document.querySelector('#export-trace').click()") },
       { type: 'separator' }, { role: 'quit', label: '退出 MarkDesk' },
@@ -67,6 +69,9 @@ ipcMain.handle('paper-native', async (event, method, data = {}) => {
     case 'documentDidChange':
       if (typeof data.name !== 'string') throw new Error('文档名称无效');
       window.setTitle(data.name + ' — MarkDesk'); return { ok: true };
+    case 'documentDirtyChanged':
+      documentDirty = data.dirty === true; saving = data.saving === true;
+      window.setDocumentEdited(documentDirty); return { ok: true };
     case 'saveTrace': {
       const result = await dialog.showSaveDialog(window, { title: '导出搜索记录', defaultPath: 'MarkDesk 记录.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
       if (result.canceled || !result.filePath) return { saved: false };
@@ -80,6 +85,23 @@ function fail(error) {
   console.error(error);
   if (smoke) app.exit(1);
   else { dialog.showErrorBox('MarkDesk 无法启动', error.message); app.quit(); }
+}
+function allowClose(retry) {
+  if (saving || closing) {
+    if (!closing) dialog.showMessageBoxSync(window, { type: 'info', message: '正在保存文档，请稍候再关闭。', buttons: ['继续编辑'] });
+    return false;
+  }
+  if (!documentDirty) return true;
+  const choice = dialog.showMessageBoxSync(window, { type: 'question', message: '保存文档的更改？', detail: '关闭前保存当前文档，或放弃未保存的内容。', buttons: ['保存', '取消', '不保存'], defaultId: 0, cancelId: 1 });
+  if (choice === 2) { documentDirty = false; return true; }
+  if (choice === 0) {
+    closing = true;
+    window.webContents.executeJavaScript('window.paperSaveDocument()').then(saved => {
+      closing = false;
+      if (saved) { documentDirty = false; retry(); }
+    }).catch(() => { closing = false; });
+  }
+  return false;
 }
 async function verifySmoke() {
   let ui;
@@ -103,7 +125,14 @@ else {
   app.on('open-file', (event, value) => { event.preventDefault(); openFile(value); });
   app.whenReady().then(async () => {
     workspaceFile = path.join(app.getPath('userData'), 'workspace.json');
-    let workspace = path.join(root, 'demo');
+    // Examples must be writable without modifying the installed application.
+    let workspace = path.join(app.getPath('userData'), 'examples');
+    try { await fs.access(workspace); }
+    catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+      await fs.mkdir(path.dirname(workspace), { recursive: true });
+      await fs.cp(path.join(root, 'demo'), workspace, { recursive: true, force: false, errorOnExist: true });
+    }
     if (!smoke) {
       // Import the previous product's workspace without changing or deleting its settings.
       const settings = [workspaceFile, ...['paper-search', 'Paper Search'].map(name => path.join(app.getPath('appData'), name, 'workspace.json'))];
@@ -117,6 +146,7 @@ else {
     await new Promise((resolve, reject) => { backend.server.once('error', reject); backend.server.listen(0, '127.0.0.1', resolve); });
     origin = 'http://127.0.0.1:' + backend.server.address().port;
     window = new BrowserWindow({ width: 1280, height: 840, minWidth: 700, minHeight: 450, title: 'MarkDesk', icon: path.join(root, 'desktop/assets/icon.png'), backgroundColor: '#ffffff', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true } });
+    window.on('close', event => { if (!allowClose(() => window.close())) event.preventDefault(); });
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', (event, url) => { if (url !== origin + '/') event.preventDefault(); });
     window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
@@ -128,6 +158,7 @@ else {
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', (event) => {
     if (!backend || stopping) return;
+    if (!allowClose(() => app.quit())) { event.preventDefault(); return; }
     event.preventDefault(); stopping = true;
     backend.close().then(() => app.quit()).catch(() => app.exit(1));
   });

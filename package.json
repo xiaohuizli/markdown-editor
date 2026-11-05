@@ -3,7 +3,7 @@
   "version": "1.5.0",
   "private": true,
   "type": "module",
-  "description": "Markdown document workbench with local reading, navigation and full-text search",
+  "description": "Markdown document workbench with local editing, reading, navigation and full-text search",
   "engines": {
     "node": ">=22.12.0"
   },

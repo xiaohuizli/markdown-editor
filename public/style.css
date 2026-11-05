@@ -13,3 +13,24 @@
 .file-list-view .file-label{clear:both;margin-bottom:3px;line-height:20px;font-size:14px}
 .file-list-summary{display:block;font-size:13px;line-height:18px;height:38px;overflow:hidden;opacity:.8;white-space:normal;overflow-wrap:anywhere}
 #write table{border-collapse:collapse;border-spacing:0}#write th{text-align:left}
+/* Editing keeps the existing quiet document layout and exposes save state. */
+:root{--document-toolbar-height:36px}
+.document-toolbar{position:absolute;top:var(--title-height);left:0;right:0;height:var(--document-toolbar-height);display:flex;align-items:center;gap:8px;padding:0 18px;border-bottom:1px solid #e9e9e9;background:#fff;z-index:4;font-size:12px}
+#editor-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#555}
+#save-status{font-size:11px;color:#777;white-space:nowrap}
+.document-toolbar button{padding:3px 11px;border:1px solid #ddd;border-radius:4px;line-height:20px;background:#fff}
+.document-toolbar button:enabled:hover{background:#f3f3f3}
+.document-toolbar #save-document:enabled{color:#0066cc;border-color:#a4c8eb;background:#f6faff}
+.reader{padding-top:calc(var(--title-height) + var(--document-toolbar-height))}
+.find-toolbar{top:calc(var(--title-height) + var(--document-toolbar-height))}
+body.find-open .reader{padding-top:calc(var(--title-height) + var(--document-toolbar-height) + 36px)}
+#editor-panel{position:absolute;top:calc(var(--title-height) + var(--document-toolbar-height));bottom:0;left:0;width:100%;background:#fcfcfc;display:flex;flex-direction:column;min-width:0}
+#editor-panel>label{padding:8px 22px 4px;color:#888;font-size:11px;user-select:none}
+#markdown-editor{flex:1;width:100%;min-height:0;resize:none;border:0;outline:0;padding:10px 24px 60px;background:transparent;color:#333;font:14px/1.8 Menlo,Monaco,Consolas,"Courier New",monospace;tab-size:2;overflow:auto;border-radius:0}
+#markdown-editor:focus-visible{box-shadow:inset 2px 0 #a4c8eb}
+body.source-view.find-open #editor-panel{top:calc(var(--title-height) + var(--document-toolbar-height) + 36px)}
+#document-error{position:absolute;top:calc(var(--title-height) + var(--document-toolbar-height));left:0;right:0;z-index:7}
+#unsaved-dialog{width:min(440px,calc(100vw - 32px))}
+#unsaved-dialog p{font-size:13px;color:#666}
+#unsaved-error{color:#a33!important}
+@media(max-width:600px){:root{--sidebar-width:180px}.document-toolbar{padding:0 8px;gap:5px}.document-toolbar button{padding:3px 7px}#save-status{max-width:65px;overflow:hidden;text-overflow:ellipsis}#markdown-editor{padding:10px 16px 40px}#quick-dialog{left:8px;right:8px;width:auto;margin:0}}

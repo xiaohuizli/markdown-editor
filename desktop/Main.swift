@@ -32,6 +32,10 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
     var launchTimer: Timer?
     var rendererIsReady = false
     var pendingFile: URL?
+    var documentDirty = false
+    var savingDocument = false
+    var closingDocument = false
+    var smokeMode: Bool { ProcessInfo.processInfo.environment["PAPER_SMOKE_TEST"] == "1" }
     var logURL: URL? { ProcessInfo.processInfo.environment["PAPER_DESKTOP_LOG"].map { URL(fileURLWithPath: $0) } }
 
     func log(_ event: String, _ fields: [String: Any] = [:]) {
@@ -85,7 +89,7 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
         window.minSize = NSSize(width: 700, height: 450)
         window.contentView = webView
         // Preserve the original key so existing window preferences survive the rename.
-        window.setFrameAutosaveName("PaperSearchMainWindow")
+        if !smokeMode { window.setFrameAutosaveName("PaperSearchMainWindow") }
         window.center(); window.makeKeyAndOrderFront(nil)
         buildMenus(); NSApp.activate(ignoringOtherApps: true)
         log("app.launch", ["bundle": Bundle.main.bundlePath, "nativeTitlebar": !window.styleMask.contains(.fullSizeContentView), "movable": window.isMovable, "titlebarHeight": window.frame.height - webView.frame.height])
@@ -109,7 +113,17 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
         env["PORT"] = "0"; env["PAPER_DESKTOP"] = "1"; env["PAPER_PARENT_PID"] = String(ProcessInfo.processInfo.processIdentifier)
         // A saved path alone does not restore a macOS file-access grant.
         // Only reuse a bookmark whose scope was successfully reacquired.
-        env["PAPER_WORKSPACE"] = env["PAPER_WORKSPACE"] ?? app.appendingPathComponent("demo").path
+        if env["PAPER_WORKSPACE"] == nil {
+            // Edit a user-owned copy of the examples, never the signed app bundle.
+            let examples = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("MarkDesk/Examples", isDirectory: true)
+            do {
+                if !FileManager.default.fileExists(atPath: examples.path) {
+                    try FileManager.default.createDirectory(at: examples.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try FileManager.default.copyItem(at: app.appendingPathComponent("demo"), to: examples)
+                }
+                env["PAPER_WORKSPACE"] = examples.path
+            } catch { return showError("无法准备示例文档：\(error.localizedDescription)") }
+        }
         if ProcessInfo.processInfo.environment["PAPER_WORKSPACE"] == nil,
            let data = UserDefaults.standard.data(forKey: "workspaceBookmark") {
             var stale = false
@@ -177,13 +191,18 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
             chooseFolder(current: data["currentPath"] as? String) { url in self.reply(id, ["path": url.map { $0.path as Any } ?? NSNull()]) }
         case "workspaceDidChange":
             if let folder = data["path"] as? String {
-                UserDefaults.standard.set(folder, forKey: "workspace")
+                if !smokeMode { UserDefaults.standard.set(folder, forKey: "workspace") }
                 if window.title == "未命名" { window.title = "未命名 — " + ((data["name"] as? String) ?? URL(fileURLWithPath: folder).lastPathComponent) }
                 log("workspace.changed", ["path": folder]); reply(id, ["ok": true])
             } else { reply(id, [:], error: "文件夹路径无效") }
         case "documentDidChange":
             if let name = data["name"] as? String { window.title = name; log("document.changed", ["name": name]); reply(id, ["ok": true]) }
             else { reply(id, [:], error: "文档名称无效") }
+        case "documentDirtyChanged":
+            documentDirty = data["dirty"] as? Bool ?? false
+            savingDocument = data["saving"] as? Bool ?? false
+            window.isDocumentEdited = documentDirty
+            reply(id, ["ok": true])
         case "saveTrace": saveTrace(id, data["data"])
         default: reply(id, [:], error: "不支持的操作")
         }
@@ -200,7 +219,7 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
             self.log("folder.panel", ["selected": response == .OK])
             if response == .OK, let folder = panel.url {
                 if folder.startAccessingSecurityScopedResource() { self.scopedFolders.append(folder) }
-                if let bookmark = try? folder.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess], includingResourceValuesForKeys: nil, relativeTo: nil) { UserDefaults.standard.set(bookmark, forKey: "workspaceBookmark") }
+                if let bookmark = try? folder.bookmarkData(options: [.withSecurityScope], includingResourceValuesForKeys: nil, relativeTo: nil) { UserDefaults.standard.set(bookmark, forKey: "workspaceBookmark") }
                 completion(folder)
             } else { completion(nil) }
         }
@@ -252,6 +271,7 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
     @objc func focusSearch() { command("search") }
     @objc func focusDocumentFind() { command("find") }
     @objc func quickOpen() { command("quick") }
+    @objc func saveDocument() { command("save") }
     func command(_ name: String) { webView.callAsyncJavaScript("window.dispatchEvent(new CustomEvent('paper-command', {detail:name}))", arguments: ["name": name], in: nil, in: .page) { _ in } }
     @objc func sourceMode() { command("source") }
     @objc func toggleSidebar() { command("sidebar") }
@@ -272,6 +292,7 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
         let file = menu("文件")
         item(file, "打开文件…", #selector(openFile), "o", target: self)
         item(file, "打开文件夹…", #selector(openFolder), "o", [.command, .option], target: self)
+        item(file, "保存", #selector(saveDocument), "s", target: self)
         item(file, "快速打开…", #selector(quickOpen), "o", [.command, .shift], target: self)
         item(file, "导出搜索记录…", #selector(exportTrace), "e", [.command, .shift], target: self)
         file.addItem(.separator()); item(file, "关闭窗口", #selector(NSWindow.performClose(_:)), "w", target: window)
@@ -298,7 +319,32 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
         alert.beginSheetModal(for: window) { _ in NSApp.terminate(nil) }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func allowDocumentClose(_ retry: @escaping () -> Void) -> Bool {
+        if savingDocument || closingDocument {
+            if !closingDocument {
+                let alert = NSAlert(); alert.messageText = "正在保存文档，请稍候再关闭。"
+                alert.addButton(withTitle: "继续编辑"); alert.runModal()
+            }
+            return false
+        }
+        guard documentDirty else { return true }
+        let alert = NSAlert(); alert.messageText = "保存文档的更改？"
+        alert.informativeText = "关闭前保存当前文档，或放弃未保存的内容。"
+        alert.addButton(withTitle: "保存"); alert.addButton(withTitle: "取消"); alert.addButton(withTitle: "不保存")
+        let response = alert.runModal()
+        if response == .alertThirdButtonReturn { documentDirty = false; return true }
+        if response == .alertFirstButtonReturn {
+            closingDocument = true
+            webView.callAsyncJavaScript("return await window.paperSaveDocument()", arguments: [:], in: nil, in: .page) { result in
+                self.closingDocument = false
+                if case .success(let saved) = result, saved as? Bool == true { self.documentDirty = false; retry() }
+            }
+        }
+        return false
+    }
+    func windowShouldClose(_ sender: NSWindow) -> Bool { allowDocumentClose { sender.performClose(nil) } }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard allowDocumentClose({ sender.terminate(nil) }) else { return .terminateCancel }
         stopping = true; launchTimer?.invalidate()
         guard let backend, backend.isRunning else { return .terminateNow }
         log("app.quit", ["backendPid": backend.processIdentifier]); backend.terminate()
