@@ -35,6 +35,7 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
     var documentDirty = false
     var savingDocument = false
     var closingDocument = false
+    var smokeMode: Bool { ProcessInfo.processInfo.environment["PAPER_SMOKE_TEST"] == "1" }
     var logURL: URL? { ProcessInfo.processInfo.environment["PAPER_DESKTOP_LOG"].map { URL(fileURLWithPath: $0) } }
 
     func log(_ event: String, _ fields: [String: Any] = [:]) {
@@ -88,7 +89,7 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
         window.minSize = NSSize(width: 700, height: 450)
         window.contentView = webView
         // Preserve the original key so existing window preferences survive the rename.
-        window.setFrameAutosaveName("PaperSearchMainWindow")
+        if !smokeMode { window.setFrameAutosaveName("PaperSearchMainWindow") }
         window.center(); window.makeKeyAndOrderFront(nil)
         buildMenus(); NSApp.activate(ignoringOtherApps: true)
         log("app.launch", ["bundle": Bundle.main.bundlePath, "nativeTitlebar": !window.styleMask.contains(.fullSizeContentView), "movable": window.isMovable, "titlebarHeight": window.frame.height - webView.frame.height])
@@ -190,7 +191,7 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
             chooseFolder(current: data["currentPath"] as? String) { url in self.reply(id, ["path": url.map { $0.path as Any } ?? NSNull()]) }
         case "workspaceDidChange":
             if let folder = data["path"] as? String {
-                UserDefaults.standard.set(folder, forKey: "workspace")
+                if !smokeMode { UserDefaults.standard.set(folder, forKey: "workspace") }
                 if window.title == "未命名" { window.title = "未命名 — " + ((data["name"] as? String) ?? URL(fileURLWithPath: folder).lastPathComponent) }
                 log("workspace.changed", ["path": folder]); reply(id, ["ok": true])
             } else { reply(id, [:], error: "文件夹路径无效") }

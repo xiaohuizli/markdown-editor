@@ -13,7 +13,7 @@ execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', application
 for (const key of ['CFBundleName', 'CFBundleDisplayName', 'CFBundleExecutable']) {
   if (execFileSync('/usr/bin/plutil', ['-extract', key, 'raw', path.join(application, 'Contents/Info.plist')], { encoding: 'utf8' }).trim() !== 'MarkDesk') throw new Error('macOS 应用名称未统一: ' + key);
 }
-execFileSync('/usr/bin/open', ['-n', application, '--env', 'PAPER_DESKTOP_LOG=' + logFile, '--env', 'PAPER_WORKSPACE=' + path.join(application, 'Contents/Resources/app/demo')]);
+execFileSync('/usr/bin/open', ['-n', application, '--env', 'PAPER_SMOKE_TEST=1', '--env', 'PAPER_DESKTOP_LOG=' + logFile, '--env', 'PAPER_WORKSPACE=' + path.join(application, 'Contents/Resources/app/demo')]);
 let records = [];
 try {
   for (let attempt = 0; attempt < 60; attempt++) {
