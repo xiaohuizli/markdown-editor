@@ -1,19 +1,22 @@
 import http from 'node:http';
-import { readFile, realpath, stat } from 'node:fs/promises';
+import { access, open, readFile, realpath, rename, stat, unlink } from 'node:fs/promises';
+import { constants } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { SearchJob, listFiles, supported, within, MAX_FILE_BYTES } from './search.js';
 
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const json = (res, code, data) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); };
-const body = async (req) => {
-  let content = ''; for await (const chunk of req) { content += chunk; if (content.length > 32768) throw new Error('请求过大'); }
-  try { return JSON.parse(content || '{}'); } catch { throw new Error('请求格式无效'); }
+const body = async (req, limit = 32768) => {
+  const chunks = []; let size = 0;
+  for await (const chunk of req) { size += chunk.length; if (size > limit) throw new Error('请求过大'); chunks.push(chunk); }
+  try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)) || '{}'); } catch { throw new Error('请求格式无效'); }
 };
+const versionOf = raw => createHash('sha256').update(raw).digest('hex');
 
 export async function createApp({ workspace = path.join(project, 'demo'), maxFiles = 200, maxLines = 1000, binary } = {}) {
-  let root = await realpath(workspace), revision = 0;
+  let root = await realpath(workspace), revision = 0, saves = Promise.resolve();
   if (!(await stat(root)).isDirectory()) throw new Error('工作区必须是文件夹');
   const token = randomUUID(), sessions = new Map(), traces = new Map(), shutdown = new AbortController();
   const trace = (type, data) => {
@@ -30,13 +33,43 @@ export async function createApp({ workspace = path.join(project, 'demo'), maxFil
     if (raw.length > MAX_FILE_BYTES) throw new Error('仅支持读取 2 MiB 以内的文本文件');
     if (raw.includes(0)) throw new Error('无法读取二进制文件');
     const text = new TextDecoder('utf-8', { fatal: true }).decode(raw);
-    return { path: relative, text, size: raw.length, modified: info.mtimeMs };
+    return { path: relative, text, size: raw.length, modified: info.mtimeMs, version: versionOf(raw) };
   }
   async function safeFile(relative) {
     if (typeof relative !== 'string' || !relative || path.isAbsolute(relative) || relative.includes('\0')) throw new Error('文件路径无效');
     const candidate = path.resolve(root, relative); if (!within(root, candidate)) throw new Error('文件超出当前工作区');
     const resolved = await realpath(candidate); if (!within(root, resolved) || !supported(resolved)) throw new Error('文件不在工作区内，或类型不受支持');
     return readDocument(resolved, relative);
+  }
+  async function saveDocument(input) {
+    const version = revision, workspaceRoot = root;
+    if (input.revision !== version) throw new Error('工作区已切换，文档未保存');
+    if (typeof input.path !== 'string' || !input.path || path.isAbsolute(input.path) || input.path.includes('\0') || input.path.split(/[\\/]/).includes('.git')) throw new Error('文件路径无效');
+    if (typeof input.text !== 'string' || input.text.includes('\0') || !/^[a-f0-9]{64}$/.test(input.version || '')) throw new Error('保存请求无效');
+    const candidate = path.resolve(workspaceRoot, input.path);
+    if (!within(workspaceRoot, candidate) || !supported(candidate)) throw new Error('文件超出工作区或类型不受支持');
+    const resolved = await realpath(candidate);
+    if (resolved !== candidate || !within(workspaceRoot, resolved)) throw new Error('不支持通过符号链接保存文档');
+    const original = await readDocument(resolved, input.path), info = await stat(resolved);
+    const conflict = () => Object.assign(new Error('文件已被其他程序修改，请保留当前内容并重新打开文件后再保存。'), { status: 409 });
+    if (original.version !== input.version) throw conflict();
+    await access(resolved, constants.W_OK);
+    const raw = await readFile(resolved);
+    if (versionOf(raw) !== input.version) throw conflict();
+    const newline = original.text.includes('\r\n') ? '\r\n' : '\n';
+    const text = input.text.replace(/\r\n|\r|\n/g, newline);
+    const content = Buffer.from((raw.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])) ? '\uFEFF' : '') + text, 'utf8');
+    if (content.length > MAX_FILE_BYTES) throw new Error('仅支持保存 2 MiB 以内的文本文件');
+    const temporary = path.join(path.dirname(resolved), '.' + path.basename(resolved) + '.markdesk-' + randomUUID() + '.tmp');
+    let handle;
+    try {
+      handle = await open(temporary, 'wx', info.mode & 0o777);
+      await handle.writeFile(content); await handle.chmod(info.mode & 0o777); await handle.sync(); await handle.close(); handle = null;
+      if (revision !== version || root !== workspaceRoot) throw new Error('工作区已切换，文档未保存');
+      if (await realpath(candidate) !== resolved || versionOf(await readFile(resolved)) !== input.version) throw conflict();
+      await rename(temporary, resolved);
+      return { ...(await readDocument(resolved, input.path)), revision: version };
+    } finally { await handle?.close(); await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
   }
   const server = http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -76,6 +109,12 @@ export async function createApp({ workspace = path.join(project, 'demo'), maxFil
           if (version !== revision) throw new Error('工作区已切换，请重试');
           trace('navigation.read', { requestId, path: relative, line: Number(url.searchParams.get('line') || 1) });
           return json(res, 200, { ...document, revision: version });
+        }
+        if (req.method === 'POST' && url.pathname === '/api/document') {
+          const input = await body(req, MAX_FILE_BYTES * 6 + 32768);
+          const saving = saves.then(() => saveDocument(input));
+          saves = saving.catch(() => {});
+          return json(res, 200, await saving);
         }
         if (req.method === 'GET' && url.pathname === '/api/trace') {
           const requestId = url.searchParams.get('requestId'); return json(res, 200, { requestId, ...(traces.get(requestId) || { events: [], dropped: 0 }) });
@@ -134,11 +173,11 @@ export async function createApp({ workspace = path.join(project, 'demo'), maxFil
       if (file[0] === 'index.html') content = content.replace('__PAPER_TOKEN__', token);
       res.writeHead(200, { 'Content-Type': file[1] + '; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(content);
     } catch (error) {
-      if (!res.headersSent) json(res, 400, { error: error.code === 'ENOENT' ? '找不到这个文件或文件夹' : error.message });
+      if (!res.headersSent) json(res, error.status === 409 ? 409 : 400, { error: error.code === 'ENOENT' ? '找不到这个文件或文件夹' : ['EACCES', 'EPERM', 'EROFS'].includes(error.code) ? '没有写入权限。请确认文件可写，必要时重新选择文件夹。' : error.message });
       else res.end();
     }
   });
-  return { server, token, trace, async close() { shutdown.abort(); for (const job of sessions.values()) job.cancel('shutdown'); await Promise.all([...sessions.values()].map((j) => j.done)); await new Promise((resolve) => server.close(resolve)); server.closeAllConnections(); } };
+  return { server, token, trace, async close() { shutdown.abort(); await saves; for (const job of sessions.values()) job.cancel('shutdown'); await Promise.all([...sessions.values()].map((j) => j.done)); await new Promise((resolve) => server.close(resolve)); server.closeAllConnections(); } };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

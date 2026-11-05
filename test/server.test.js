@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, symlink, rm, chmod } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, stat, symlink, rm, chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -18,6 +18,51 @@ async function start(t, config = {}) {
   return { app, root, base, request, search };
 }
 function events(text) { return text.split('\n\n').filter((line) => line.startsWith('data: ')).map((line) => JSON.parse(line.slice(6))); }
+test('editing saves Unicode Markdown larger than 32 KiB and preserves BOM, CRLF and permissions', async t => {
+  const { root, request } = await start(t);
+  const file = path.join(root, 'notes/target.md');
+  await writeFile(file, '\uFEFF# 原文\r\n'); await chmod(file, 0o640);
+  const before = await (await request('/api/document?path=notes/target.md')).json();
+  const text = '# 编辑后的文档\n\n' + '中文🙂 **Markdown**\n'.repeat(5000);
+  const response = await request('/api/document', { path: before.path, text, version: before.version, revision: 0 });
+  assert.equal(response.status, 200);
+  const saved = await response.json();
+  assert.notEqual(saved.version, before.version); assert.equal(saved.revision, 0);
+  const reread = await (await request('/api/document?path=notes/target.md')).json();
+  assert.equal(reread.text, text.replaceAll('\n', '\r\n'));
+  assert.equal(reread.version, saved.version);
+  assert.equal(await readFile(file, 'utf8'), '\uFEFF' + text.replaceAll('\n', '\r\n'));
+  assert.equal((await stat(file)).mode & 0o777, 0o640);
+});
+test('saving detects external edits and concurrent stale saves without overwriting newer text', async t => {
+  const { root, request } = await start(t);
+  const document = await (await request('/api/document?path=start.md')).json();
+  const input = { path: 'start.md', version: document.version, revision: 0 };
+  const responses = await Promise.all(['# First\n', '# Second\n'].map(text => request('/api/document', { ...input, text })));
+  assert.deepEqual(responses.map(response => response.status).sort(), [200, 409]);
+  const saved = await responses.find(response => response.status === 200).json();
+  assert.equal((await (await request('/api/document?path=start.md')).json()).text, saved.text);
+  await writeFile(path.join(root, 'start.md'), '# Changed outside MarkDesk\n');
+  assert.equal((await request('/api/document', { ...input, version: saved.version, text: 'local draft' })).status, 409);
+  assert.equal(await readFile(path.join(root, 'start.md'), 'utf8'), '# Changed outside MarkDesk\n');
+});
+test('saving rejects unauthenticated, invalid, oversized, escaped and stale-workspace requests', async t => {
+  const { root, base, request } = await start(t);
+  const document = await (await request('/api/document?path=start.md')).json();
+  const input = { path: 'start.md', text: '# Edited\n', version: document.version, revision: 0 };
+  assert.equal((await fetch(base + '/api/document', { method: 'POST', body: JSON.stringify(input) })).status, 403);
+  const outside = await mkdtemp(path.join(tmpdir(), 'markdesk-outside-')); t.after(() => rm(outside, { recursive: true, force: true }));
+  await writeFile(path.join(outside, 'private.md'), 'private');
+  await symlink(path.join(outside, 'private.md'), path.join(root, 'escape.md'));
+  await symlink(path.join(root, 'start.md'), path.join(root, 'alias.md'));
+  for (const change of [{ path: '../escape.md' }, { path: path.join(outside, 'private.md') }, { path: 'escape.md' }, { path: 'alias.md' }, { path: 'new.md' }, { version: '' }, { text: null }, { text: 'a\0b' }, { text: '🙂'.repeat(524289) }, { revision: -1 }]) {
+    assert.equal((await request('/api/document', { ...input, ...change })).status, 400);
+  }
+  await request('/api/workspace', { path: path.join(root, 'notes') });
+  assert.equal((await request('/api/document', input)).status, 400);
+  assert.equal(await readFile(path.join(root, 'start.md'), 'utf8'), '# Start\n');
+  assert.equal(await readFile(path.join(outside, 'private.md'), 'utf8'), 'private');
+});
 test('HTTP request → rg → SSE → document read → navigation acknowledgement share one request ID', async (t) => {
   const { request, search } = await start(t);
   const response = await search('REA_CHAIN', 'full-chain'); assert.equal(response.status, 200);
