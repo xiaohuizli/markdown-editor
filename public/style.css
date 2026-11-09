@@ -18,9 +18,6 @@
 .document-toolbar{position:absolute;top:var(--title-height);left:0;right:0;height:var(--document-toolbar-height);display:flex;align-items:center;gap:8px;padding:0 18px;border-bottom:1px solid #e9e9e9;background:#fff;z-index:4;font-size:12px}
 #editor-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#555}
 #save-status{font-size:11px;color:#777;white-space:nowrap}
-.document-toolbar button{padding:3px 11px;border:1px solid #ddd;border-radius:4px;line-height:20px;background:#fff}
-.document-toolbar button:enabled:hover{background:#f3f3f3}
-.document-toolbar #save-document:enabled{color:#0066cc;border-color:#a4c8eb;background:#f6faff}
 .reader{padding-top:calc(var(--title-height) + var(--document-toolbar-height))}
 .find-toolbar{top:calc(var(--title-height) + var(--document-toolbar-height))}
 body.find-open .reader{padding-top:calc(var(--title-height) + var(--document-toolbar-height) + 36px)}

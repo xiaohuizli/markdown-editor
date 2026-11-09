@@ -10,8 +10,7 @@ function updateEditorState() {
   $('#toggle-source').disabled = !document || !!state.navigating;
   $('#toggle-source').setAttribute('aria-pressed', String(state.source));
   $('#markdown-editor').disabled = !document;
-  $('#save-document').disabled = !dirty || saving || !!state.navigating;
-  $('#save-status').textContent = saving ? '正在保存…' : document ? dirty ? '未保存' : '已保存' : '';
+  $('#save-status').textContent = saving ? '正在自动保存…' : document ? document.saveError ? '自动保存失败' : dirty ? '等待自动保存…' : '已保存' : '';
   $('#editor-title').textContent = document ? document.path.split('/').pop() + (dirty ? ' *' : '') : '选择文档';
   window.document.title = document ? document.path.split('/').pop() + (dirty ? ' *' : '') + ' — MarkDesk' : 'MarkDesk';
   if (state.nativeDirty !== dirty || state.nativeSaving !== saving) {
@@ -21,29 +20,35 @@ function updateEditorState() {
 }
 async function saveDocument() {
   if (state.saving) return state.saving;
-  if (state.navigating) return false;
   if (!isDirty()) return true;
-  const document = state.document, text = document.text, revision = state.workspace.revision;
+  const document = state.document, revision = state.workspace.revision;
+  document.saveError = false;
   error('#document-error', ''); $('#unsaved-error').textContent = '';
   state.saving = (async () => {
     try {
-      const saved = await (await api('/api/document', { path: document.path, text, version: document.version, revision })).json();
-      if (state.document === document && state.workspace.revision === revision) {
+      // Serialize writes and keep draining edits made while a request is in flight.
+      while (state.document === document && state.workspace.revision === revision && isDirty()) {
+        const text = document.text;
+        const saved = await (await api('/api/document', { path: document.path, text, version: document.version, revision })).json();
         document.version = saved.version; document.modified = saved.modified; document.size = saved.size;
         document.savedText = normalizeText(saved.text);
       }
-      return true;
-    } catch (e) { error('#document-error', e.message); $('#unsaved-error').textContent = e.message; return false; }
+      return !isDirty();
+    } catch (e) { document.saveError = true; error('#document-error', e.message); $('#unsaved-error').textContent = e.message; return false; }
     finally { state.saving = null; updateEditorState(); }
   })();
   updateEditorState();
   return state.saving;
 }
-window.paperSaveDocument = async () => (await saveDocument()) && !isDirty();
+window.paperSaveDocument = async () => {
+  const editor = $('#markdown-editor'), readOnly = editor.readOnly;
+  editor.readOnly = true;
+  try { return (await saveDocument()) && !isDirty(); }
+  finally { editor.readOnly = readOnly; }
+};
 async function confirmUnsaved() {
-  if (state.saving && !await state.saving) return false;
-  if (!isDirty()) return true;
-  const dialog = $('#unsaved-dialog'); $('#unsaved-error').textContent = '';
+  if (await saveDocument()) return true;
+  const dialog = $('#unsaved-dialog');
   return new Promise(resolve => {
     dialog.addEventListener('close', () => resolve(dialog.returnValue === 'continue'), { once: true });
     dialog.returnValue = 'cancel'; dialog.showModal(); $('#unsaved-cancel').focus();
@@ -51,9 +56,8 @@ async function confirmUnsaved() {
 }
 function navigate(action) {
   const next = (state.navigation || Promise.resolve()).then(async () => {
-    if (!await confirmUnsaved()) return;
     state.navigating = true; $('#markdown-editor').readOnly = true; updateEditorState();
-    try { return await action(); }
+    try { if (await confirmUnsaved()) return await action(); }
     finally { state.navigating = false; $('#markdown-editor').readOnly = false; updateEditorState(); }
   });
   state.navigation = next.catch(() => {});
@@ -62,16 +66,16 @@ function navigate(action) {
 function toggleSource() {
   if (!state.document || state.navigating) return;
   state.source = !state.source;
+  if (!state.source) saveDocument();
   renderDocument(state.document.focusLine, state.document.ranges);
   if (state.source) $('#markdown-editor').focus();
   updateEditorState();
 }
-$('#save-document').addEventListener('click', saveDocument);
 $('#unsaved-cancel').addEventListener('click', () => $('#unsaved-dialog').close('cancel'));
 $('#unsaved-discard').addEventListener('click', () => $('#unsaved-dialog').close('continue'));
 $('#unsaved-save').addEventListener('click', async () => {
   const button = $('#unsaved-save'); button.disabled = true;
-  try { if (await saveDocument()) $('#unsaved-dialog').close('continue'); } finally { button.disabled = false; }
+  try { if (await window.paperSaveDocument()) $('#unsaved-dialog').close('continue'); } finally { button.disabled = false; }
 });
 let editorFrame;
 $('#markdown-editor').addEventListener('input', () => {
@@ -81,6 +85,7 @@ $('#markdown-editor').addEventListener('input', () => {
   state.findHits = []; state.findIndex = -1; $('#find-count').textContent = '';
   $('#document-meta').textContent = (state.document.text.match(/[\u3400-\u9fff]|[\p{L}\p{N}_]+/gu) || []).length + ' 字';
   updateEditorState();
+  saveDocument();
   if (!editorFrame) editorFrame = requestAnimationFrame(() => {
     editorFrame = null; renderOutline();
     if (!state.source) renderDocument(state.document.focusLine);

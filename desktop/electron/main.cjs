@@ -87,20 +87,19 @@ function fail(error) {
   else { dialog.showErrorBox('MarkDesk 无法启动', error.message); app.quit(); }
 }
 function allowClose(retry) {
-  if (saving || closing) {
-    if (!closing) dialog.showMessageBoxSync(window, { type: 'info', message: '正在保存文档，请稍候再关闭。', buttons: ['继续编辑'] });
-    return false;
-  }
-  if (!documentDirty) return true;
-  const choice = dialog.showMessageBoxSync(window, { type: 'question', message: '保存文档的更改？', detail: '关闭前保存当前文档，或放弃未保存的内容。', buttons: ['保存', '取消', '不保存'], defaultId: 0, cancelId: 1 });
-  if (choice === 2) { documentDirty = false; return true; }
-  if (choice === 0) {
-    closing = true;
-    window.webContents.executeJavaScript('window.paperSaveDocument()').then(saved => {
-      closing = false;
-      if (saved) { documentDirty = false; retry(); }
-    }).catch(() => { closing = false; });
-  }
+  if (closing) return false;
+  if (!documentDirty && !saving) return true;
+  closing = true;
+  const failed = () => {
+    const choice = dialog.showMessageBoxSync(window, { type: 'warning', message: '自动保存失败', detail: '当前编辑内容已保留。请重试保存，或取消关闭以继续编辑。', buttons: ['重试', '取消', '放弃更改并关闭'], defaultId: 0, cancelId: 1 });
+    closing = false;
+    if (choice === 2) { documentDirty = false; saving = false; retry(); }
+    else if (choice === 0) allowClose(retry);
+  };
+  window.webContents.executeJavaScript('window.paperSaveDocument()').then(saved => {
+    if (!saved) { failed(); return; }
+    closing = false; documentDirty = false; saving = false; retry();
+  }).catch(failed);
   return false;
 }
 async function verifySmoke() {
