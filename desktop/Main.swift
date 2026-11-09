@@ -320,25 +320,21 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func allowDocumentClose(_ retry: @escaping () -> Void) -> Bool {
-        if savingDocument || closingDocument {
-            if !closingDocument {
-                let alert = NSAlert(); alert.messageText = "正在保存文档，请稍候再关闭。"
-                alert.addButton(withTitle: "继续编辑"); alert.runModal()
+        if closingDocument { return false }
+        guard documentDirty || savingDocument else { return true }
+        closingDocument = true
+        webView.callAsyncJavaScript("return await window.paperSaveDocument()", arguments: [:], in: nil, in: .page) { result in
+            if case .success(let saved) = result, saved as? Bool == true {
+                self.closingDocument = false; self.documentDirty = false; self.savingDocument = false; retry()
+                return
             }
-            return false
-        }
-        guard documentDirty else { return true }
-        let alert = NSAlert(); alert.messageText = "保存文档的更改？"
-        alert.informativeText = "关闭前保存当前文档，或放弃未保存的内容。"
-        alert.addButton(withTitle: "保存"); alert.addButton(withTitle: "取消"); alert.addButton(withTitle: "不保存")
-        let response = alert.runModal()
-        if response == .alertThirdButtonReturn { documentDirty = false; return true }
-        if response == .alertFirstButtonReturn {
-            closingDocument = true
-            webView.callAsyncJavaScript("return await window.paperSaveDocument()", arguments: [:], in: nil, in: .page) { result in
-                self.closingDocument = false
-                if case .success(let saved) = result, saved as? Bool == true { self.documentDirty = false; retry() }
-            }
+            let alert = NSAlert(); alert.messageText = "自动保存失败"
+            alert.informativeText = "当前编辑内容已保留。请重试保存，或取消关闭以继续编辑。"
+            alert.addButton(withTitle: "重试"); alert.addButton(withTitle: "取消"); alert.addButton(withTitle: "放弃更改并关闭")
+            let response = alert.runModal()
+            self.closingDocument = false
+            if response == .alertThirdButtonReturn { self.documentDirty = false; self.savingDocument = false; retry() }
+            else if response == .alertFirstButtonReturn { _ = self.allowDocumentClose(retry) }
         }
         return false
     }
