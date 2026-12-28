@@ -35,6 +35,7 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
     var documentDirty = false
     var savingDocument = false
     var closingDocument = false
+    private let productName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Markdown 文档查看编辑器"
     var smokeMode: Bool { ProcessInfo.processInfo.environment["PAPER_SMOKE_TEST"] == "1" }
     var logURL: URL? { ProcessInfo.processInfo.environment["PAPER_DESKTOP_LOG"].map { URL(fileURLWithPath: $0) } }
 
@@ -115,7 +116,7 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
         // Only reuse a bookmark whose scope was successfully reacquired.
         if env["PAPER_WORKSPACE"] == nil {
             // Edit a user-owned copy of the examples, never the signed app bundle.
-            let examples = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("MarkDesk/Examples", isDirectory: true)
+            let examples = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("MarkdownEditor/Examples", isDirectory: true)
             do {
                 if !FileManager.default.fileExists(atPath: examples.path) {
                     try FileManager.default.createDirectory(at: examples.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -185,6 +186,12 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
             rendererIsReady = true
             let path = pendingFile?.path; pendingFile = nil
             reply(id, ["path": path.map { $0 as Any } ?? NSNull()])
+        case "openExternalLink":
+            guard let value = data["url"] as? String, let url = URL(string: value),
+                  let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+                  let host = url.host, !host.isEmpty else { return reply(id, [:], error: "网址无效") }
+            if NSWorkspace.shared.open(url) { reply(id, ["ok": true]) }
+            else { reply(id, [:], error: "无法启动默认浏览器") }
         case "chooseFile":
             chooseFile { url in self.reply(id, ["path": url.map { $0.path as Any } ?? NSNull()]) }
         case "chooseFolder":
@@ -192,7 +199,7 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
         case "workspaceDidChange":
             if let folder = data["path"] as? String {
                 if !smokeMode { UserDefaults.standard.set(folder, forKey: "workspace") }
-                if window.title == "未命名" { window.title = "未命名 — " + ((data["name"] as? String) ?? URL(fileURLWithPath: folder).lastPathComponent) }
+                window.title = ((data["name"] as? String) ?? URL(fileURLWithPath: folder).lastPathComponent) + " — " + productName
                 log("workspace.changed", ["path": folder]); reply(id, ["ok": true])
             } else { reply(id, [:], error: "文件夹路径无效") }
         case "documentDidChange":
@@ -257,7 +264,7 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
     @objc func openFile() { chooseFile { url in if let url { self.acceptFile(url, source: "menu") } } }
     func saveTrace(_ id: String, _ value: Any?) {
         guard let value, let data = try? JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys]) else { return reply(id, [:], error: "记录格式无效") }
-        let panel = NSSavePanel(); panel.title = "导出搜索记录"; panel.allowedContentTypes = [.json]; panel.nameFieldStringValue = "MarkDesk 记录.json"
+        let panel = NSSavePanel(); panel.title = "导出搜索记录"; panel.allowedContentTypes = [.json]; panel.nameFieldStringValue = "Markdown 搜索记录.json"
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let url = panel.url else { return self.reply(id, ["saved": false]) }
             do { try data.write(to: url, options: .atomic); self.log("trace.saved", ["path": url.path]); self.reply(id, ["saved": true]) }
@@ -285,10 +292,10 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
         func item(_ menu: NSMenu, _ title: String, _ action: Selector, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = [.command], target: AnyObject? = nil) {
             let entry = NSMenuItem(title: title, action: action, keyEquivalent: key); entry.keyEquivalentModifierMask = modifiers; entry.target = target; menu.addItem(entry)
         }
-        let app = menu("MarkDesk")
-        item(app, "关于 MarkDesk", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), target: NSApp)
-        app.addItem(.separator()); item(app, "隐藏 MarkDesk", #selector(NSApplication.hide(_:)), "h", target: NSApp)
-        app.addItem(.separator()); item(app, "退出 MarkDesk", #selector(NSApplication.terminate(_:)), "q", target: NSApp)
+        let app = menu(productName)
+        item(app, "关于 \(productName)", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), target: NSApp)
+        app.addItem(.separator()); item(app, "隐藏 \(productName)", #selector(NSApplication.hide(_:)), "h", target: NSApp)
+        app.addItem(.separator()); item(app, "退出 \(productName)", #selector(NSApplication.terminate(_:)), "q", target: NSApp)
         let file = menu("文件")
         item(file, "打开文件…", #selector(openFile), "o", target: self)
         item(file, "打开文件夹…", #selector(openFolder), "o", [.command, .option], target: self)
@@ -315,7 +322,7 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
     func showError(_ message: String) {
         guard !stopping else { return }
         launchTimer?.invalidate(); log("app.error", ["message": message])
-        let alert = NSAlert(); alert.messageText = "MarkDesk 无法启动"; alert.informativeText = message; alert.addButton(withTitle: "退出")
+        let alert = NSAlert(); alert.messageText = "\(productName) 无法启动"; alert.informativeText = message; alert.addButton(withTitle: "退出")
         alert.beginSheetModal(for: window) { _ in NSApp.terminate(nil) }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

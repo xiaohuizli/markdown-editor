@@ -1,5 +1,5 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
-const allowed = new Set(['chooseFile', 'chooseFolder', 'rendererReady', 'workspaceDidChange', 'documentDidChange', 'documentDirtyChanged', 'saveTrace']);
+const allowed = new Set(['chooseFile', 'chooseFolder', 'openExternalLink', 'rendererReady', 'workspaceDidChange', 'documentDidChange', 'documentDirtyChanged', 'saveTrace']);
 contextBridge.exposeInMainWorld('paperDesktop', Object.freeze({
   request(method, data = {}) {
     if (!allowed.has(method)) return Promise.reject(new Error('不支持的操作'));

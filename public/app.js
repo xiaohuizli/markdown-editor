@@ -1,6 +1,7 @@
 import { renderMarkdown } from '/markdown.js';
 const $ = (selector) => document.querySelector(selector);
 const token = $('meta[name="paper-token"]').content;
+const productName = document.title;
 const clientId = crypto.randomUUID();
 const state = { sidebar: 'files', tree: true, collapsed: new Set(), resultCollapsed: new Set(), source: false, findOptions: {caseSensitive:false, wholeWord:false, regexp:false}, workspace: null, files: [], results: new Map(), requestId: null, busy: false, document: null, nav: 0, findHits: [], findIndex: -1, quickIndex: 0, recent: [] };
 const normalizeText = text => text.replace(/\r\n|\r/g, '\n');
@@ -8,11 +9,12 @@ const isDirty = () => !!state.document && state.document.text !== state.document
 function updateEditorState() {
   const dirty = isDirty(), document = state.document, saving = !!state.saving;
   $('#toggle-source').disabled = !document || !!state.navigating;
-  $('#toggle-source').setAttribute('aria-pressed', String(state.source));
+  $('#toggle-source').textContent = state.source ? '预览' : '编辑';
+  $('#toggle-source').title = state.source ? '预览排版效果' : '编辑 Markdown 源码';
   $('#markdown-editor').disabled = !document;
   $('#save-status').textContent = saving ? '正在自动保存…' : document ? document.saveError ? '自动保存失败' : dirty ? '等待自动保存…' : '已保存' : '';
   $('#editor-title').textContent = document ? document.path.split('/').pop() + (dirty ? ' *' : '') : '选择文档';
-  window.document.title = document ? document.path.split('/').pop() + (dirty ? ' *' : '') + ' — MarkDesk' : 'MarkDesk';
+  window.document.title = document ? document.path.split('/').pop() + (dirty ? ' *' : '') + ' — ' + productName : productName;
   if (state.nativeDirty !== dirty || state.nativeSaving !== saving) {
     state.nativeDirty = dirty; state.nativeSaving = saving;
     window.paperDesktop?.request('documentDirtyChanged', { dirty, saving }).catch(() => {});
@@ -291,11 +293,15 @@ function markPreview(container, text) {
   }
   return first;
 }
+function showDocumentMode() {
+  document.body.classList.toggle('source-view', state.source);
+  $('#editor-panel').hidden = !state.source;
+  $('#reader').hidden = state.source;
+}
 function renderDocument(focusLine=1,ranges=[]) {
   const doc=state.document;if(!doc)return;
   focusLine=Math.max(1,Math.min(doc.lines.length,focusLine));doc.focusLine=focusLine;doc.ranges=ranges;
-  document.body.classList.toggle('source-view',state.source);$('#toggle-source').setAttribute('aria-pressed',String(state.source));
-  $('#editor-panel').hidden = !state.source; $('#reader').hidden = state.source;
+  showDocumentMode();
   if(state.source) {
     const editor = $('#markdown-editor');
     if (editor.value !== doc.text) editor.value = doc.text;
@@ -311,7 +317,18 @@ function renderDocument(focusLine=1,ranges=[]) {
   const blocks=[...article.querySelectorAll('[data-source-start]')].filter(el=>Number(el.dataset.sourceStart)<=focusLine&&Number(el.dataset.sourceEnd)>=focusLine);
   let focused=blocks.at(-1);
   if(focused) {const block=focused;focused.classList.add('focused'); for(const range of ranges) {const value=doc.lines[focusLine-1].slice(range.start,range.end);focused=markPreview(block,value)||focused;}}
-  article.addEventListener('click',event=>{if(event.target.closest('a'))event.preventDefault();});
+  article.addEventListener('click', async (event) => {
+    const link = event.target.closest('a[href]');
+    if (!link) return;
+    event.preventDefault();
+    const href = link.getAttribute('href');
+    if (!/^https?:\/\//i.test(href)) return;
+    try {
+      const url = new URL(href);
+      if (window.paperDesktop) await window.paperDesktop.request('openExternalLink', { url: url.href });
+      else window.open(url.href, '_blank', 'noopener,noreferrer');
+    } catch (e) { error('#document-error', '无法打开链接：' + e.message); }
+  });
   $('#reader').replaceChildren(article);$('#document-position').textContent='第 '+focusLine+' 行';
   if(focusLine>1&&focused) focused.scrollIntoView({block:'center',behavior:'instant'});else $('#reader').scrollTop=0;
 }
@@ -379,13 +396,17 @@ function resetWorkspace(data) {
   clearTimeout(searchDelay); state.fileLoad = (state.fileLoad || 0) + 1; state.files=[]; state.collapsed.clear();
   state.requestId = null; state.controller?.abort(); setBusy(false); state.nav++; state.document = null; state.results.clear(); state.recent=[];
   state.findHits = []; state.findIndex = -1; $('#document-find').value = ''; $('#find-count').textContent = ''; $('#export-trace').disabled = true; error('#document-error', '');
+  state.source = false;
+  showDocumentMode();
+  $('#find-close').click();
+  showSidebar('files');
   $('#markdown-editor').value = ''; updateEditorState();
   showWorkspace(data); renderResults(); $('#reader').replaceChildren(node('div', 'no-results', '从文件列表或搜索结果中打开文档。')); $('#document-title').textContent = '选择文档'; $('#document-folder').textContent = data.name; $('#document-position').textContent = '原文'; $('#document-meta').textContent = '';
   renderFiles();
 }
 function openExternalFile(path) { return navigate(async () => {
   const data = await (await api('/api/open-file', {path})).json();
-  resetWorkspace(data.workspace); state.files=[data.document.path]; renderFiles(); showSidebar('files');
+  resetWorkspace(data.workspace); state.files=[data.document.path]; renderFiles();
   await loadDocument(data.document.path, {}, data.document);
   status('文件已打开，搜索范围为所在文件夹。');
   const revision=state.workspace.revision;
@@ -427,7 +448,7 @@ $('#export-trace').addEventListener('click', async () => {
     const data = await get('/api/trace?requestId=' + state.requestId);
     if (window.paperDesktop) { await window.paperDesktop.request('saveTrace', { data }); return; }
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob), a = node('a'); a.href = url; a.download = 'markdesk-trace-' + state.requestId + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const url = URL.createObjectURL(blob), a = node('a'); a.href = url; a.download = 'markdown-editor-trace-' + state.requestId + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (e) { error('#search-error', e.message); }
 });
 document.body.classList.toggle('desktop',Boolean(window.paperDesktop));

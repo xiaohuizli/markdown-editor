@@ -60,7 +60,7 @@ export async function createApp({ workspace = path.join(project, 'demo'), maxFil
     const text = input.text.replace(/\r\n|\r|\n/g, newline);
     const content = Buffer.from((raw.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])) ? '\uFEFF' : '') + text, 'utf8');
     if (content.length > MAX_FILE_BYTES) throw new Error('仅支持保存 2 MiB 以内的文本文件');
-    const temporary = path.join(path.dirname(resolved), '.' + path.basename(resolved) + '.markdesk-' + randomUUID() + '.tmp');
+    const temporary = path.join(path.dirname(resolved), '.' + path.basename(resolved) + '.markdown-editor-' + randomUUID() + '.tmp');
     let handle;
     try {
       handle = await open(temporary, 'wx', info.mode & 0o777);
@@ -184,7 +184,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const app = await createApp({ workspace: process.env.PAPER_WORKSPACE || path.join(project, 'demo') });
   app.server.listen(Number(process.env.PORT || 4318), '127.0.0.1', () => {
     const url = 'http://127.0.0.1:' + app.server.address().port;
-    console.log(process.env.PAPER_DESKTOP === '1' ? JSON.stringify({ event: 'ready', url }) : 'MarkDesk ' + url);
+    console.log(process.env.PAPER_DESKTOP === '1' ? JSON.stringify({ event: 'ready', url }) : 'Markdown 文档查看编辑器 ' + url);
   });
   const parent = Number(process.env.PAPER_PARENT_PID);
   if (Number.isInteger(parent) && parent > 1) {
