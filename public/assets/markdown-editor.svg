@@ -1,0 +1,8 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs><linearGradient id='sea' x1='0' y1='0' x2='0.58' y2='1'><stop stop-color='#1CC9BA'/><stop offset='1' stop-color='#0958AD'/></linearGradient><clipPath id="markdowneditor-clip"><rect width="1024" height="1024" rx="224"/></clipPath></defs>
+<g clip-path="url(#markdowneditor-clip)"><rect width='1024' height='1024' fill='url(#sea)'/>
+<path fill='#FAFDFF' d='M265 126H575L768 319V818Q768 894 692 894H265Q189 894 189 818V202Q189 126 265 126Z'/>
+<path fill='#A0E2F5' d='M575 126L768 319H635Q575 319 575 259Z'/>
+<path fill='#0A4274' d='M276 594V326H357L445 450L533 326H614V594H534V450L445 571L356 450V594Z'/><rect fill='#58B6D0' x='276' y='663' width='214' height='46' rx='23'/><rect fill='#58B6D0' x='276' y='760' width='164' height='46' rx='23'/>
+<g transform='translate(544 839) rotate(-48) scale(0.94)'><path fill='#FFD16B' stroke='#073E71' stroke-width='30' stroke-linejoin='round' d='M0 0L120 -76H465Q506 -76 506 -35V35Q506 76 465 76H120Z'/><path fill='#FFE8C0' d='M28 0L125 -61V61Z'/><path fill='#FFAA28' d='M125 0H380V61H125Z'/><path fill='#FF7351' d='M394 -61H465Q491 -61 491 -35V35Q491 61 465 61H394Z'/><path fill='#073E71' d='M0 0L74 -46V46ZM366 -67H399V67H366Z'/></g></g>
+</svg>

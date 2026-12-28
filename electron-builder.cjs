@@ -1,7 +1,9 @@
+const { productName } = require('./package.json');
+
 module.exports = {
   appId: 'io.papersearch.desktop',
-  productName: 'MarkDesk',
-  executableName: 'MarkDesk',
+  productName,
+  executableName: 'MarkdownEditor',
   directories: { output: 'dist/windows', buildResources: 'desktop/assets' },
   asar: false,
   npmRebuild: false,
@@ -9,7 +11,7 @@ module.exports = {
   win: {
     target: [{ target: 'nsis', arch: ['x64'] }],
     icon: 'desktop/assets/icon.png',
-    artifactName: 'MarkDesk-${version}-win-${arch}-setup.${ext}',
+    artifactName: 'MarkdownEditor-${version}-win-${arch}-setup.${ext}',
   },
   nsis: {
     oneClick: false,
@@ -17,7 +19,7 @@ module.exports = {
     allowToChangeInstallationDirectory: true,
     createDesktopShortcut: true,
     createStartMenuShortcut: true,
-    shortcutName: 'MarkDesk',
-    uninstallDisplayName: 'MarkDesk',
+    shortcutName: productName,
+    uninstallDisplayName: productName,
   },
 };

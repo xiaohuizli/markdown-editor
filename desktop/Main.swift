@@ -35,6 +35,7 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
     var documentDirty = false
     var savingDocument = false
     var closingDocument = false
+    private let productName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Markdown 文档查看编辑器"
     var smokeMode: Bool { ProcessInfo.processInfo.environment["PAPER_SMOKE_TEST"] == "1" }
     var logURL: URL? { ProcessInfo.processInfo.environment["PAPER_DESKTOP_LOG"].map { URL(fileURLWithPath: $0) } }
 
@@ -263,7 +264,7 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
     @objc func openFile() { chooseFile { url in if let url { self.acceptFile(url, source: "menu") } } }
     func saveTrace(_ id: String, _ value: Any?) {
         guard let value, let data = try? JSONSerialization.data(withJSONObject: value, options: [.prettyPrinted, .sortedKeys]) else { return reply(id, [:], error: "记录格式无效") }
-        let panel = NSSavePanel(); panel.title = "导出搜索记录"; panel.allowedContentTypes = [.json]; panel.nameFieldStringValue = "MarkDesk 记录.json"
+        let panel = NSSavePanel(); panel.title = "导出搜索记录"; panel.allowedContentTypes = [.json]; panel.nameFieldStringValue = "Markdown 搜索记录.json"
         panel.beginSheetModal(for: window) { response in
             guard response == .OK, let url = panel.url else { return self.reply(id, ["saved": false]) }
             do { try data.write(to: url, options: .atomic); self.log("trace.saved", ["path": url.path]); self.reply(id, ["saved": true]) }
@@ -291,10 +292,10 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
         func item(_ menu: NSMenu, _ title: String, _ action: Selector, _ key: String = "", _ modifiers: NSEvent.ModifierFlags = [.command], target: AnyObject? = nil) {
             let entry = NSMenuItem(title: title, action: action, keyEquivalent: key); entry.keyEquivalentModifierMask = modifiers; entry.target = target; menu.addItem(entry)
         }
-        let app = menu("MarkDesk")
-        item(app, "关于 MarkDesk", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), target: NSApp)
-        app.addItem(.separator()); item(app, "隐藏 MarkDesk", #selector(NSApplication.hide(_:)), "h", target: NSApp)
-        app.addItem(.separator()); item(app, "退出 MarkDesk", #selector(NSApplication.terminate(_:)), "q", target: NSApp)
+        let app = menu(productName)
+        item(app, "关于 \(productName)", #selector(NSApplication.orderFrontStandardAboutPanel(_:)), target: NSApp)
+        app.addItem(.separator()); item(app, "隐藏 \(productName)", #selector(NSApplication.hide(_:)), "h", target: NSApp)
+        app.addItem(.separator()); item(app, "退出 \(productName)", #selector(NSApplication.terminate(_:)), "q", target: NSApp)
         let file = menu("文件")
         item(file, "打开文件…", #selector(openFile), "o", target: self)
         item(file, "打开文件夹…", #selector(openFolder), "o", [.command, .option], target: self)
@@ -321,7 +322,7 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
     func showError(_ message: String) {
         guard !stopping else { return }
         launchTimer?.invalidate(); log("app.error", ["message": message])
-        let alert = NSAlert(); alert.messageText = "MarkDesk 无法启动"; alert.informativeText = message; alert.addButton(withTitle: "退出")
+        let alert = NSAlert(); alert.messageText = "\(productName) 无法启动"; alert.informativeText = message; alert.addButton(withTitle: "退出")
         alert.beginSheetModal(for: window) { _ in NSApp.terminate(nil) }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

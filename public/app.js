@@ -1,6 +1,7 @@
 import { renderMarkdown } from '/markdown.js';
 const $ = (selector) => document.querySelector(selector);
 const token = $('meta[name="paper-token"]').content;
+const productName = document.title;
 const clientId = crypto.randomUUID();
 const state = { sidebar: 'files', tree: true, collapsed: new Set(), resultCollapsed: new Set(), source: false, findOptions: {caseSensitive:false, wholeWord:false, regexp:false}, workspace: null, files: [], results: new Map(), requestId: null, busy: false, document: null, nav: 0, findHits: [], findIndex: -1, quickIndex: 0, recent: [] };
 const normalizeText = text => text.replace(/\r\n|\r/g, '\n');
@@ -12,7 +13,7 @@ function updateEditorState() {
   $('#markdown-editor').disabled = !document;
   $('#save-status').textContent = saving ? '正在自动保存…' : document ? document.saveError ? '自动保存失败' : dirty ? '等待自动保存…' : '已保存' : '';
   $('#editor-title').textContent = document ? document.path.split('/').pop() + (dirty ? ' *' : '') : '选择文档';
-  window.document.title = document ? document.path.split('/').pop() + (dirty ? ' *' : '') + ' — MarkDesk' : 'MarkDesk';
+  window.document.title = document ? document.path.split('/').pop() + (dirty ? ' *' : '') + ' — ' + productName : productName;
   if (state.nativeDirty !== dirty || state.nativeSaving !== saving) {
     state.nativeDirty = dirty; state.nativeSaving = saving;
     window.paperDesktop?.request('documentDirtyChanged', { dirty, saving }).catch(() => {});
@@ -438,7 +439,7 @@ $('#export-trace').addEventListener('click', async () => {
     const data = await get('/api/trace?requestId=' + state.requestId);
     if (window.paperDesktop) { await window.paperDesktop.request('saveTrace', { data }); return; }
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob), a = node('a'); a.href = url; a.download = 'markdesk-trace-' + state.requestId + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    const url = URL.createObjectURL(blob), a = node('a'); a.href = url; a.download = 'markdown-editor-trace-' + state.requestId + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (e) { error('#search-error', e.message); }
 });
 document.body.classList.toggle('desktop',Boolean(window.paperDesktop));

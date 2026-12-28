@@ -2,7 +2,8 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron')
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
-app.setName('MarkDesk');
+const { productName } = require('../../package.json');
+app.setName(productName);
 const root = path.resolve(__dirname, '../..');
 const extensions = ['md', 'markdown', 'mdx', 'mdown', 'mkd', 'txt', 'text', 'rmd', 'qmd'];
 const filters = [{ name: 'Markdown / 文本', extensions }];
@@ -38,7 +39,7 @@ function menus() {
       { label: '保存', accelerator: 'CmdOrCtrl+S', click: () => command('save') },
       { label: '快速打开…', accelerator: 'CmdOrCtrl+Shift+O', click: () => command('quick') },
       { label: '导出搜索记录…', accelerator: 'CmdOrCtrl+Shift+E', click: () => window.webContents.executeJavaScript("document.querySelector('#export-trace').click()") },
-      { type: 'separator' }, { role: 'quit', label: '退出 MarkDesk' },
+      { type: 'separator' }, { role: 'quit', label: '退出 ' + productName },
     ] },
     { label: '编辑', submenu: [{ role: 'undo', label: '撤销' }, { role: 'redo', label: '重做' }, { type: 'separator' }, { role: 'cut', label: '剪切' }, { role: 'copy', label: '复制' }, { role: 'paste', label: '粘贴' }, { role: 'selectAll', label: '全选' }] },
     { label: '显示', submenu: [
@@ -74,12 +75,12 @@ ipcMain.handle('paper-native', async (event, method, data = {}) => {
       return { ok: true };
     case 'documentDidChange':
       if (typeof data.name !== 'string') throw new Error('文档名称无效');
-      window.setTitle(data.name + ' — MarkDesk'); return { ok: true };
+      window.setTitle(data.name + ' — ' + productName); return { ok: true };
     case 'documentDirtyChanged':
       documentDirty = data.dirty === true; saving = data.saving === true;
       window.setDocumentEdited(documentDirty); return { ok: true };
     case 'saveTrace': {
-      const result = await dialog.showSaveDialog(window, { title: '导出搜索记录', defaultPath: 'MarkDesk 记录.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
+      const result = await dialog.showSaveDialog(window, { title: '导出搜索记录', defaultPath: productName + ' 记录.json', filters: [{ name: 'JSON', extensions: ['json'] }] });
       if (result.canceled || !result.filePath) return { saved: false };
       await fs.writeFile(result.filePath, JSON.stringify(data.data, null, 2)); return { saved: true };
     }
@@ -90,7 +91,7 @@ ipcMain.handle('paper-open-dropped-file', (event, value) => { trusted(event); if
 function fail(error) {
   console.error(error);
   if (smoke) app.exit(1);
-  else { dialog.showErrorBox('MarkDesk 无法启动', error.message); app.quit(); }
+  else { dialog.showErrorBox(productName + ' 无法启动', error.message); app.quit(); }
 }
 function allowClose(retry) {
   if (closing) return false;
@@ -140,7 +141,7 @@ else {
     }
     if (!smoke) {
       // Import the previous product's workspace without changing or deleting its settings.
-      const settings = [workspaceFile, ...['paper-search', 'Paper Search'].map(name => path.join(app.getPath('appData'), name, 'workspace.json'))];
+      const settings = [workspaceFile, ...['MarkDesk', 'paper-search', 'Paper Search'].map(name => path.join(app.getPath('appData'), name, 'workspace.json'))];
       for (const file of settings) try {
         const saved = JSON.parse(await fs.readFile(file, 'utf8')).workspace;
         if (typeof saved === 'string' && path.isAbsolute(saved) && (await fs.stat(saved)).isDirectory()) { workspace = saved; break; }
@@ -150,7 +151,7 @@ else {
     backend = await createApp({ workspace });
     await new Promise((resolve, reject) => { backend.server.once('error', reject); backend.server.listen(0, '127.0.0.1', resolve); });
     origin = 'http://127.0.0.1:' + backend.server.address().port;
-    window = new BrowserWindow({ width: 1280, height: 840, minWidth: 700, minHeight: 450, title: 'MarkDesk', icon: path.join(root, 'desktop/assets/icon.png'), backgroundColor: '#ffffff', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true } });
+    window = new BrowserWindow({ width: 1280, height: 840, minWidth: 700, minHeight: 450, title: productName, icon: path.join(root, 'desktop/assets/icon.png'), backgroundColor: '#ffffff', webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true } });
     window.on('close', event => { if (!allowClose(() => window.close())) event.preventDefault(); });
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', (event, url) => { if (url !== origin + '/') event.preventDefault(); });

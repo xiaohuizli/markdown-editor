@@ -1,9 +1,9 @@
 {
-  "name": "markdesk",
-  "version": "1.5.0",
+  "name": "markdown-editor",
+  "version": "1.6.0",
   "private": true,
   "type": "module",
-  "description": "Markdown document workbench with local editing, reading, navigation and full-text search",
+  "description": "Markdown viewer and editor with local preview, autosave and full-text search",
   "engines": {
     "node": ">=22.12.0"
   },
@@ -30,7 +30,7 @@
   "author": "xiaohuizli",
   "repository": {
     "type": "git",
-    "url": "https://github.com/xiaohuizli/markdesk.git"
+    "url": "https://github.com/xiaohuizli/markdown-editor.git"
   },
-  "productName": "MarkDesk"
+  "productName": "Markdown 文档查看编辑器"
 }
