@@ -185,6 +185,12 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
             rendererIsReady = true
             let path = pendingFile?.path; pendingFile = nil
             reply(id, ["path": path.map { $0 as Any } ?? NSNull()])
+        case "openExternalLink":
+            guard let value = data["url"] as? String, let url = URL(string: value),
+                  let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme),
+                  let host = url.host, !host.isEmpty else { return reply(id, [:], error: "网址无效") }
+            if NSWorkspace.shared.open(url) { reply(id, ["ok": true]) }
+            else { reply(id, [:], error: "无法启动默认浏览器") }
         case "chooseFile":
             chooseFile { url in self.reply(id, ["path": url.map { $0.path as Any } ?? NSNull()]) }
         case "chooseFolder":

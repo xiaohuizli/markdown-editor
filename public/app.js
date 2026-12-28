@@ -311,7 +311,18 @@ function renderDocument(focusLine=1,ranges=[]) {
   const blocks=[...article.querySelectorAll('[data-source-start]')].filter(el=>Number(el.dataset.sourceStart)<=focusLine&&Number(el.dataset.sourceEnd)>=focusLine);
   let focused=blocks.at(-1);
   if(focused) {const block=focused;focused.classList.add('focused'); for(const range of ranges) {const value=doc.lines[focusLine-1].slice(range.start,range.end);focused=markPreview(block,value)||focused;}}
-  article.addEventListener('click',event=>{if(event.target.closest('a'))event.preventDefault();});
+  article.addEventListener('click', async (event) => {
+    const link = event.target.closest('a[href]');
+    if (!link) return;
+    event.preventDefault();
+    const href = link.getAttribute('href');
+    if (!/^https?:\/\//i.test(href)) return;
+    try {
+      const url = new URL(href);
+      if (window.paperDesktop) await window.paperDesktop.request('openExternalLink', { url: url.href });
+      else window.open(url.href, '_blank', 'noopener,noreferrer');
+    } catch (e) { error('#document-error', '无法打开链接：' + e.message); }
+  });
   $('#reader').replaceChildren(article);$('#document-position').textContent='第 '+focusLine+' 行';
   if(focusLine>1&&focused) focused.scrollIntoView({block:'center',behavior:'instant'});else $('#reader').scrollTop=0;
 }

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Menu, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
@@ -55,6 +55,12 @@ function menus() {
 ipcMain.handle('paper-native', async (event, method, data = {}) => {
   trusted(event);
   switch (method) {
+    case 'openExternalLink': {
+      const url = new URL(data.url);
+      if (!['http:', 'https:'].includes(url.protocol) || !url.hostname) throw new Error('网址无效');
+      await shell.openExternal(url.href);
+      return { ok: true };
+    }
     case 'chooseFile': return { path: await chooseFile() };
     case 'chooseFolder': return { path: await chooseFolder(typeof data.currentPath === 'string' ? data.currentPath : undefined) };
     case 'rendererReady': {
