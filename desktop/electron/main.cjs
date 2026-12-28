@@ -71,6 +71,7 @@ ipcMain.handle('paper-native', async (event, method, data = {}) => {
     }
     case 'workspaceDidChange':
       if (typeof data.path !== 'string' || !path.isAbsolute(data.path)) throw new Error('文件夹路径无效');
+      window.setTitle(path.basename(data.path) + ' — ' + productName);
       if (!smoke) await fs.writeFile(workspaceFile, JSON.stringify({ workspace: data.path }));
       return { ok: true };
     case 'documentDidChange':

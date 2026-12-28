@@ -116,7 +116,7 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
         // Only reuse a bookmark whose scope was successfully reacquired.
         if env["PAPER_WORKSPACE"] == nil {
             // Edit a user-owned copy of the examples, never the signed app bundle.
-            let examples = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("MarkDesk/Examples", isDirectory: true)
+            let examples = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("MarkdownEditor/Examples", isDirectory: true)
             do {
                 if !FileManager.default.fileExists(atPath: examples.path) {
                     try FileManager.default.createDirectory(at: examples.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -199,7 +199,7 @@ final class PaperApplication: NSObject, NSApplicationDelegate, NSWindowDelegate,
         case "workspaceDidChange":
             if let folder = data["path"] as? String {
                 if !smokeMode { UserDefaults.standard.set(folder, forKey: "workspace") }
-                if window.title == "未命名" { window.title = "未命名 — " + ((data["name"] as? String) ?? URL(fileURLWithPath: folder).lastPathComponent) }
+                window.title = ((data["name"] as? String) ?? URL(fileURLWithPath: folder).lastPathComponent) + " — " + productName
                 log("workspace.changed", ["path": folder]); reply(id, ["ok": true])
             } else { reply(id, [:], error: "文件夹路径无效") }
         case "documentDidChange":

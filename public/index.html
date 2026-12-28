@@ -10,7 +10,7 @@
   <div class="sidebar-tabs">
     <button id="switch-file-view" class="sidebar-tab-btn" aria-label="切换文件列表和文件树" title="切换文件列表和文件树"><i class="ty-icon ty-three-cells" aria-hidden="true"></i></button>
     <button id="tab-files" class="sidebar-tab active" aria-selected="true">文件</button><button id="tab-outline" class="sidebar-tab" aria-selected="false">大纲</button>
-    <button id="show-search" class="sidebar-tab-btn" aria-label="搜索文件" title="搜索"><i class="ion-ios-search-strong" aria-hidden="true"></i></button>
+    <button id="show-search" class="sidebar-tab-btn" aria-label="搜索文件" title="搜索"><i class="fa fa-search" aria-hidden="true"></i></button>
   </div>
   <form id="search-form" class="sidebar-search" hidden>
     <button id="search-back" type="button" class="sidebar-tab-btn" aria-label="关闭文件搜索"><i class="ty-icon ty-left-arrow" aria-hidden="true"></i></button>
@@ -30,8 +30,13 @@
 </aside>
 <div id="sidebar-resizer" role="separator" tabindex="0" aria-label="侧栏宽度" aria-orientation="vertical" aria-valuemin="180" aria-valuemax="600" aria-valuenow="270"></div>
 <main id="writing-area" aria-label="文档编辑与阅读区">
-  <div class="window-controls"><span id="document-meta"></span><button id="toggle-source" aria-label="切换源代码模式" aria-pressed="false" title="源代码模式（可编辑）" disabled><i class="ty-icon ty-code" aria-hidden="true"></i></button><button id="toggle-sidebar" aria-label="显示或隐藏侧栏" title="侧边栏"><i class="ty-icon ty-sidebar" aria-hidden="true"></i></button></div>
-  <div class="document-toolbar" aria-label="文档操作"><span id="editor-title">选择文档</span><span id="save-status" role="status" aria-live="polite"></span></div>
+  <div class="document-toolbar" role="group" aria-label="文档操作">
+    <button id="toggle-sidebar" aria-label="显示或隐藏侧栏" title="显示或隐藏侧栏"><i class="ty-icon ty-sidebar" aria-hidden="true"></i></button>
+    <span id="editor-title">选择文档</span>
+    <span id="document-meta"></span>
+    <span id="save-status" role="status" aria-live="polite"></span>
+    <button id="toggle-source" title="编辑 Markdown 源码" aria-keyshortcuts="Meta+/ Control+/" disabled>编辑</button>
+  </div>
   <div id="document-search" class="find-toolbar" hidden><label for="document-find">搜索</label><div class="find-input-wrap"><input id="document-find" placeholder="查找" aria-label="文内查找" autocomplete="off"><button id="find-case" aria-label="文内查找区分大小写" aria-pressed="false" class="option-icon case-icon"></button><button id="find-whole" aria-label="文内查找全词匹配" aria-pressed="false" class="option-icon word-icon"></button><button id="find-regexp" aria-label="文内查找正则表达式" aria-pressed="false" class="option-icon regexp-icon"></button></div><button id="find-prev" aria-label="上一个文内匹配"><i class="ion-chevron-up" aria-hidden="true"></i></button><button id="find-next" aria-label="下一个文内匹配"><i class="ion-chevron-down" aria-hidden="true"></i></button><span id="find-count"></span><button id="find-close" aria-label="关闭文内查找"><i class="ion-close-round" aria-hidden="true"></i></button></div>
   <div id="document-error" role="alert" hidden></div><section id="editor-panel" aria-label="Markdown 源码编辑区" hidden><label for="markdown-editor">Markdown</label><textarea id="markdown-editor" aria-label="Markdown 编辑器" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="soft"></textarea></section><div id="reader" class="reader"><article id="write"></article></div>
   <div id="document-position" class="document-position" aria-live="polite" hidden></div><span id="document-title" hidden>未命名</span><span id="document-folder" hidden></span>

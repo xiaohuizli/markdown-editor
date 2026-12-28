@@ -9,7 +9,8 @@ const isDirty = () => !!state.document && state.document.text !== state.document
 function updateEditorState() {
   const dirty = isDirty(), document = state.document, saving = !!state.saving;
   $('#toggle-source').disabled = !document || !!state.navigating;
-  $('#toggle-source').setAttribute('aria-pressed', String(state.source));
+  $('#toggle-source').textContent = state.source ? '预览' : '编辑';
+  $('#toggle-source').title = state.source ? '预览排版效果' : '编辑 Markdown 源码';
   $('#markdown-editor').disabled = !document;
   $('#save-status').textContent = saving ? '正在自动保存…' : document ? document.saveError ? '自动保存失败' : dirty ? '等待自动保存…' : '已保存' : '';
   $('#editor-title').textContent = document ? document.path.split('/').pop() + (dirty ? ' *' : '') : '选择文档';
@@ -292,11 +293,15 @@ function markPreview(container, text) {
   }
   return first;
 }
+function showDocumentMode() {
+  document.body.classList.toggle('source-view', state.source);
+  $('#editor-panel').hidden = !state.source;
+  $('#reader').hidden = state.source;
+}
 function renderDocument(focusLine=1,ranges=[]) {
   const doc=state.document;if(!doc)return;
   focusLine=Math.max(1,Math.min(doc.lines.length,focusLine));doc.focusLine=focusLine;doc.ranges=ranges;
-  document.body.classList.toggle('source-view',state.source);$('#toggle-source').setAttribute('aria-pressed',String(state.source));
-  $('#editor-panel').hidden = !state.source; $('#reader').hidden = state.source;
+  showDocumentMode();
   if(state.source) {
     const editor = $('#markdown-editor');
     if (editor.value !== doc.text) editor.value = doc.text;
@@ -391,13 +396,17 @@ function resetWorkspace(data) {
   clearTimeout(searchDelay); state.fileLoad = (state.fileLoad || 0) + 1; state.files=[]; state.collapsed.clear();
   state.requestId = null; state.controller?.abort(); setBusy(false); state.nav++; state.document = null; state.results.clear(); state.recent=[];
   state.findHits = []; state.findIndex = -1; $('#document-find').value = ''; $('#find-count').textContent = ''; $('#export-trace').disabled = true; error('#document-error', '');
+  state.source = false;
+  showDocumentMode();
+  $('#find-close').click();
+  showSidebar('files');
   $('#markdown-editor').value = ''; updateEditorState();
   showWorkspace(data); renderResults(); $('#reader').replaceChildren(node('div', 'no-results', '从文件列表或搜索结果中打开文档。')); $('#document-title').textContent = '选择文档'; $('#document-folder').textContent = data.name; $('#document-position').textContent = '原文'; $('#document-meta').textContent = '';
   renderFiles();
 }
 function openExternalFile(path) { return navigate(async () => {
   const data = await (await api('/api/open-file', {path})).json();
-  resetWorkspace(data.workspace); state.files=[data.document.path]; renderFiles(); showSidebar('files');
+  resetWorkspace(data.workspace); state.files=[data.document.path]; renderFiles();
   await loadDocument(data.document.path, {}, data.document);
   status('文件已打开，搜索范围为所在文件夹。');
   const revision=state.workspace.revision;
