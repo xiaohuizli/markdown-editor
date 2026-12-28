@@ -1,26 +1,24 @@
 <p align="center">
-  <img src="desktop/assets/icon.png" width="96" height="96" alt="MarkDesk 图标">
+  <img src="desktop/assets/icon.png" width="96" height="96" alt="Markdown 文档查看编辑器图标">
 </p>
 
-# MarkDesk
+# Markdown 文档查看编辑器
 
-面向 Markdown 文档的桌面工作台，提供本地阅读、文件导航与全文搜索，支持 macOS 与 Windows 64 位。
+打开本地 Markdown 或文本文件，点击右上角的 **编辑** 修改源码，点击 **预览** 查看排版。修改会自动写回原文件。打开文件夹后，可以搜索文件名和正文，点击匹配行直接跳到原文。
 
-打开一个文件夹，即可同时搜索文件内容和文件名。点击匹配结果，直接跳转到文档对应行。安装包内置运行时和 ripgrep，无需额外安装 Node.js。
-
-[下载安装包](https://github.com/xiaohuizli/markdesk/releases/latest) · [构建与验证](https://github.com/xiaohuizli/markdesk/actions/workflows/build-installers.yml) · [发布流程说明](https://github.com/xiaohuizli/markdesk/blob/docs/docs/github-releases.md)
+[下载安装包](https://github.com/xiaohuizli/markdown-editor/releases/latest) · [构建与验证](https://github.com/xiaohuizli/markdown-editor/actions/workflows/build-installers.yml) · [发布流程说明](https://github.com/xiaohuizli/markdown-editor/blob/docs/docs/github-releases.md)
 
 ## 下载与安装
 
-当前版本：**v1.5.0**。
+当前版本：**v1.6.0**。
 
-此版本将 Paper Search 统一更名为 **MarkDesk**，同步更新软件名称、仓库、菜单和安装包；保留原有工作区设置与 macOS 窗口拖动修复。
+原 MarkDesk 现已更名。新版沿用原有工作区设置，安装包内置运行时和全文搜索工具。
 
 | 系统 | 安装包 | 安装方式 |
 | --- | --- | --- |
-| macOS · Apple Silicon（M 系列） | [下载 ARM64 DMG](https://github.com/xiaohuizli/markdesk/releases/download/v1.5.0/MarkDesk-mac-arm64.dmg) | 打开 DMG，将 MarkDesk 拖入 Applications |
-| macOS · Intel | [下载 x64 DMG](https://github.com/xiaohuizli/markdesk/releases/download/v1.5.0/MarkDesk-mac-x64.dmg) | 打开 DMG，将 MarkDesk 拖入 Applications |
-| Windows · 64 位 | [下载 x64 安装程序](https://github.com/xiaohuizli/markdesk/releases/download/v1.5.0/MarkDesk-1.5.0-win-x64-setup.exe) | 运行安装向导，选择安装位置和快捷方式 |
+| macOS · Apple Silicon（M 系列） | [下载 ARM64 DMG](https://github.com/xiaohuizli/markdown-editor/releases/download/v1.6.0/MarkdownEditor-mac-arm64.dmg) | 打开 DMG，将应用拖入 Applications |
+| macOS · Intel | [下载 x64 DMG](https://github.com/xiaohuizli/markdown-editor/releases/download/v1.6.0/MarkdownEditor-mac-x64.dmg) | 打开 DMG，将应用拖入 Applications |
+| Windows · 64 位 | [下载 x64 安装程序](https://github.com/xiaohuizli/markdown-editor/releases/download/v1.6.0/MarkdownEditor-1.6.0-win-x64-setup.exe) | 运行安装向导，选择安装位置和快捷方式 |
 
 macOS 最低版本为 13。Windows 安装程序支持按用户安装，并提供卸载入口。
 
@@ -28,6 +26,7 @@ macOS 安装包采用 ad-hoc 签名，尚未完成 Apple 公证；Windows 安装
 
 ## 主要功能
 
+- **编辑与预览**。切换源码和预览，工具栏显示字数和保存进度。点击预览中的网页链接可在默认浏览器中打开。
 - **文件夹搜索**：同时搜索正文和文件名，输入后自动搜索，结果流式显示。
 - **搜索选项**：大小写敏感、Unicode 整词、正则表达式，以及隐藏文件和忽略规则开关。
 - **匹配定位**：点击结果打开原文、滚动到目标行并高亮匹配内容。
@@ -35,15 +34,19 @@ macOS 安装包采用 ad-hoc 签名，尚未完成 Apple 公证；Windows 安装
 - **文件导航**：文件树、文件列表、快速打开、原生文件/文件夹选择和拖放打开文件。
 - **记录导出**：将当前搜索链路记录保存为本地 JSON，便于排查搜索与定位问题。
 
-软件用于搜索与阅读，当前不提供文档编辑或保存功能。
+编辑已有 UTF-8 文档时，应用会保留 BOM 和常用换行格式。切换文档、切换工作区或退出前会等待保存完成。如果磁盘上的文件已被其他程序修改，应用会提示冲突并保留草稿。请先复制草稿，再重新打开文件核对。当前版本支持编辑已有文件，暂不提供新建和另存为。
+
+| 阅读预览 | 源码编辑 |
+| --- | --- |
+| ![阅读 Markdown 文档](.github/images/editor-view.png) | ![编辑源码并查看保存状态](.github/images/editor-source.png) |
 
 ## 快速上手
 
-1. 启动 MarkDesk，默认可阅读内置示例文档。
-2. 从“文件 → 打开文件夹…”选择要搜索的目录；也可以打开单个 Markdown 或文本文件。
-3. 打开“文件夹搜索”，输入关键词，按需切换大小写、整词或正则选项。
-4. 点击结果中的匹配行，查看文档并定位原文。
-5. 使用文内查找定位当前文档中的其他内容，或通过快速打开切换文件。
+1. 打开应用，首次启动可阅读内置示例。
+2. 从「文件」菜单打开一个文件或文件夹。
+3. 点击 **编辑** 修改源码，看到 **已保存** 后点击 **预览**。
+4. 从 **大纲** 跳转到标题，或点击侧栏放大镜搜索文件夹。
+5. 点击匹配行定位原文，也可以通过快速打开切换文件。
 
 打开单个文件后，搜索范围切换为该文件所在目录。取消选择或读取失败时保留原工作区。
 
@@ -53,10 +56,11 @@ macOS 安装包采用 ad-hoc 签名，尚未完成 Apple 公证；Windows 安装
 | --- | --- | --- |
 | 打开文件 | `⌘ O` | `Ctrl O` |
 | 打开文件夹 | `⌥ ⌘ O` | `Ctrl Alt O` |
+| 立即保存／失败后重试（编辑时自动保存） | `⌘ S` | `Ctrl S` |
 | 快速打开 | `⇧ ⌘ O` | `Ctrl Shift O` |
 | 文件夹搜索 | `⇧ ⌘ F` | `Ctrl Shift F` |
 | 文内查找 | `⌘ F` | `Ctrl F` |
-| 切换源码模式 | `⌘ /` | `Ctrl /` |
+| 切换编辑与预览 | `⌘ /` | `Ctrl /` |
 | 显示/隐藏侧边栏 | `⇧ ⌘ L` | `Ctrl Shift L` |
 | 导出搜索记录 | `⇧ ⌘ E` | `Ctrl Shift E` |
 
@@ -65,8 +69,8 @@ macOS 安装包采用 ad-hoc 签名，尚未完成 Apple 公证；Windows 安装
 需要 **Node.js 22.12 或更高版本**，建议使用 CI 同系列的 Node.js 24。macOS 原生应用构建还需要 Xcode Command Line Tools。
 
 ```sh
-git clone https://github.com/xiaohuizli/markdesk.git
-cd markdesk
+git clone https://github.com/xiaohuizli/markdown-editor.git
+cd markdown-editor
 npm ci
 ```
 
@@ -118,9 +122,9 @@ npm test
 | --- | --- |
 | `desktop/Main.swift` | macOS AppKit / WKWebView 原生宿主 |
 | `desktop/electron/` | Windows Electron 宿主与原生桥接 |
-| `desktop/assets/` | 两个平台共用的极简图标 |
+| `desktop/assets/` | 桌面应用 PNG 和 macOS ICNS 图标 |
 | `src/` | 本地 HTTP/SSE 服务与 ripgrep 搜索进程管理 |
-| `public/` | 搜索界面、文件导航与 Markdown 阅读 |
+| `public/` | 文档预览、源码编辑、文件导航、搜索与 SVG 图标 |
 | `scripts/` | 构建、启动和桌面验证脚本 |
 | `test/` | Node.js 自动化测试 |
 | `demo/` | 内置示例文档 |
@@ -134,7 +138,7 @@ macOS 与 Windows 复用相同的前端和搜索服务。服务仅监听 `127.0.
 
 CI 执行代码检查与自动化测试，并在三个目标平台启动打包后的应用，验证界面、原生桥接和真实搜索。Windows 验证对象是打包目录内的应用，不等同于人工交互式安装向导验收。
 
-首页 README 与源码在 `main` 分支，补充文档在 [`docs` 分支](https://github.com/xiaohuizli/markdesk/tree/docs)。
+首页 README 与源码在 `main` 分支，补充文档在 [`docs` 分支](https://github.com/xiaohuizli/markdown-editor/tree/docs)。
 
 ## 支持范围与限制
 
