@@ -1,12 +1,12 @@
 # GitHub 构建与发布
 
-仓库：https://github.com/xiaohuizli/markdesk
+仓库：https://github.com/xiaohuizli/markdown-editor
 
-源码和首页 README 在 `main` 分支，补充说明文档在 `docs` 分支。主分支推送和手动运行 `Build installers` 会构建安装包并保存在 Actions artifacts；推送版本标签（例如 `v1.5.0`）会在全部验证成功后自动生成 GitHub Release。
+源码和首页 README 在 `main` 分支，补充说明文档在 `docs` 分支。主分支推送和手动运行 `Build installers` 会构建安装包并保存在 Actions artifacts；推送版本标签（例如 `v1.6.0`）会在全部验证成功后自动生成 GitHub Release。
 
 ## 图标
 
-`desktop/assets/icon.png` 是白底薄荷绿放大镜图标的唯一设计源文件。macOS 构建通过 sips/iconutil 生成多分辨率 ICNS；Windows electron-builder 从同一 PNG 生成图标并写入应用和安装程序。`desktop/assets/AppIcon.icns` 保留已安装 macOS 图标的交付文件。旧 Swift 绘图脚本已经移除。
+新版图标由折页、字母 M 和铅笔组成。`public/assets/markdown-editor.svg` 是可编辑的矢量图标，也用于网页标签页。`desktop/assets/icon.png` 是 1024 像素桌面图标，Windows 构建用它生成安装程序图标。macOS 构建时通过 sips 和 iconutil 生成多分辨率 ICNS，仓库另保留一份 `desktop/assets/AppIcon.icns`。
 
 ## 构建
 
@@ -22,6 +22,8 @@ Linux 执行 Node.js 测试；macOS 两种架构和 Windows x64 分别运行打�
 
 macOS 使用 ad-hoc 签名，未进行 Apple 公证；Windows 未配置发行者签名。自动发布使用 GitHub Actions 临时令牌，不在仓库保存个人令牌或签名密钥。原始第三方界面资源来源记录见 `vendor/ASSET-PROVENANCE.md`，不将这些资源声明为本项目原创。
 
-## MarkDesk 更名兼容
+## 更名和升级
 
-v1.5.0 将 Paper Search 统一更名为 MarkDesk，应用、菜单、仓库简介、README 和三个平台安装包使用同一名称。macOS 保留原有 bundle identifier 与窗口偏好键，以沿用工作区书签和窗口设置；Windows 首次运行可读取旧版用户目录中的 workspace.json。内部桥接协议和环境变量保留原有名称，以维持兼容。
+v1.6.0 将 MarkDesk 更名为 Markdown 文档查看编辑器。macOS 安装包使用 `MarkdownEditor-mac-arm64.dmg` 或 `MarkdownEditor-mac-x64.dmg`，Windows 安装包使用 `MarkdownEditor-1.6.0-win-x64-setup.exe`。macOS 文档角色为 Editor，安装不会强制更改默认打开方式。
+
+macOS 沿用原有应用标识和窗口偏好键。新版示例独立存放在 `~/Library/Application Support/MarkdownEditor/Examples`，旧版示例仍在 `~/Library/Application Support/MarkDesk/Examples`。Windows 会依次检查当前版本、MarkDesk 和 Paper Search 的工作区设置。内部桥接协议和环境变量保持兼容。
